@@ -78,7 +78,8 @@
   const svc = (id) => SERVICES.find((s) => s.id === id);
   const clinic = (id) => CLINICS.find((c) => c.id === id);
 
-  const ME = { name: "Aliya Nurlanova", phone: "+7 701 234 56 78", family: [{ id: "me", name: "Aliya Nurlanova", rel: "Me" }, { id: "son", name: "Alikhan Nurlanov", rel: "Son, 6" }] };
+  const ME = { name: "Aliya Nurlanova", phone: "+7 701 234 56 78" };
+  const seedFamily = () => [{ id: "me", name: "Aliya Nurlanova", rel: "Me" }, { id: "son", name: "Alikhan Nurlanov", rel: "Son, 6" }];
   const OTHER_PATIENTS = ["Timur Bekov", "Dana Ospanova", "Yerlan Kassymov", "Madina Iskakova", "Arman Zhunusov", "Saule Tulegenova"];
 
   function seedDoctors() {
@@ -141,13 +142,14 @@
   function freshState() {
     const doctors = seedDoctors();
     return { isLoggedIn: false, role: "patient", theme: "light", lang: "EN", notify: true,
-      doctors, appointments: seedAppointments(doctors), results: seedResults(), booking: blankBooking(), seededOn: today() };
+      doctors, appointments: seedAppointments(doctors), results: seedResults(), booking: blankBooking(), family: seedFamily(), seededOn: today() };
   }
   let state;
   try {
     state = JSON.parse(localStorage.getItem(STORE));
     if (!state || state.seededOn !== today()) state = Object.assign(freshState(), state ? { theme: state.theme } : {});
   } catch (e) { state = freshState(); }
+  if (!Array.isArray(state.family)) state.family = seedFamily();
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage is optional */ } };
 
   // UI-only state (not persisted)
@@ -190,7 +192,7 @@
   };
   const myUpcoming = () => state.appointments.filter((a) => a.mine && a.status === "upcoming").sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const myPast = () => state.appointments.filter((a) => a.mine && a.status !== "upcoming").sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-  const forName = (forId) => (ME.family.find((f) => f.id === forId) || ME.family[0]).name;
+  const forName = (forId) => (state.family.find((f) => f.id === forId) || state.family[0]).name;
 
   /* ---------- Navigation ---------- */
   function go(route, params = {}, push = true) {
@@ -403,7 +405,7 @@
   function screenSlot() {
     const b = state.booking;
     const d = doctor(b.doctor);
-    const dates = Array.from({ length: 10 }, (_, i) => ymd(addDays(new Date(), i)));
+    const dates = Array.from({ length: 7 }, (_, i) => ymd(addDays(new Date(), i)));
     if (!b.date) {
       const nf = nearestFree(d);
       b.date = nf ? nf.date : dates[0];
@@ -420,12 +422,13 @@
           <span class="card__meta"><span class="card__price">${money(price)}</span></span>
         </div>
         <section class="section">
-          <div class="section__head"><h2 class="section__title">Select date</h2><span class="caption">${MON[parseYmd(b.date).getMonth()]} ${parseYmd(b.date).getFullYear()}</span></div>
+          <div class="section__head"><h2 class="section__title">Select date</h2><button class="link" data-action="open-calendar">${MON[parseYmd(b.date).getMonth()]} ${parseYmd(b.date).getFullYear()} ›</button></div>
           <div class="chips">${dates.map((ds) => {
             const dd = parseYmd(ds);
             const off = !slotsFor(d, ds);
             return `<button class="chip date-chip ${b.date === ds ? "chip--selected" : ""}" data-action="pick-date" data-id="${ds}" ${off ? "disabled" : ""} aria-label="${DOW_LONG[dd.getDay()]} ${dd.getDate()}${off ? ", day off" : ""}"><small>${ds === today() ? "Today" : DOW[dd.getDay()]}</small><b>${dd.getDate()}</b></button>`;
           }).join("")}</div>
+          <p class="muted">Selected date: <b>${fmtDate(b.date)}</b></p>
         </section>
         <section class="section">
           <div class="section__head"><h2 class="section__title">Available time</h2></div>
@@ -459,7 +462,7 @@
               <div class="summary__row"><span>Price</span><b>${money(d.services[b.service].price)}</b></div>
             </div>
             <div class="field"><span class="field__label">Who is it for?</span>
-              <select class="select" data-input="forId" aria-label="Who is it for">${ME.family.map((f) => `<option value="${f.id}" ${b.forId === f.id ? "selected" : ""}>${esc(f.rel === "Me" ? "Me — " + f.name : f.name + " (" + f.rel + ")")}</option>`).join("")}</select>
+              <select class="select" data-input="forId" aria-label="Who is it for">${state.family.map((f) => `<option value="${f.id}" ${b.forId === f.id ? "selected" : ""}>${esc(f.rel === "Me" ? "Me — " + f.name : f.name + " (" + f.rel + ")")}</option>`).join("")}</select>
             </div>
             <div class="field"><span class="field__label">Payment</span>
               <div class="stack">
@@ -571,8 +574,8 @@
           <span class="avatar avatar--lg">${isDoc ? initials(d.name) : state.isLoggedIn ? "AN" : icon("user")}</span>
           <span class="card__body"><span class="card__title">${isDoc ? esc(d.name) : state.isLoggedIn ? ME.name : "Guest"}</span><span class="card__sub">${isDoc ? esc(d.spec) + " · HealthKeep Dostyk, Abay" : state.isLoggedIn ? ME.phone : "Sign in to book and see results"}</span></span>
         </div>
-        ${!isDoc && state.isLoggedIn ? `<section class="section"><div class="section__head"><h2 class="section__title">Family members</h2><button class="link" data-action="soon">Add</button></div>
-          <div class="list">${ME.family.map((f) => `<div class="list-row"><span class="avatar avatar--sm">${initials(f.name)}</span><span class="grow"><b>${esc(f.name)}</b><span class="caption">${esc(f.rel)}</span></span></div>`).join("")}</div></section>` : ""}
+        ${!isDoc && state.isLoggedIn ? `<section class="section"><div class="section__head"><h2 class="section__title">Family members</h2><button class="link" data-action="add-member">+ Add</button></div>
+          <div class="list">${state.family.map((f) => `<div class="list-row"><span class="avatar avatar--sm">${esc(initials(f.name))}</span><span class="grow"><b>${esc(f.name)}</b><span class="caption">${esc(f.rel)}</span></span>${f.id === "me" ? "" : `<button class="icon-btn icon-btn--sm" data-action="ask-remove-member" data-id="${f.id}" aria-label="Remove ${esc(f.name)}" style="color:var(--color-error)">${icon("x", "i--md")}</button>`}</div>`).join("")}</div></section>` : ""}
         <section class="section"><h2 class="section__title">Settings</h2>
           <div class="list">
             <label class="list-row">${icon("moon", "i--md")}<span class="grow"><b>Dark theme</b></span><span class="switch"><input type="checkbox" data-input="theme" ${state.theme === "dark" ? "checked" : ""} aria-label="Dark theme"><span></span></span></label>
@@ -756,6 +759,43 @@
           <div class="modal__actions"><button class="btn btn--secondary" data-action="close-modal">Later</button><button class="btn btn--primary" data-action="to-login">Sign in</button></div>
         </div>
       </div>`;
+    if (m.type === "remove-member") {
+      const f = state.family.find((x) => x.id === m.id);
+      return confirm("x", "error", `Remove ${esc(f.name)}?`, "Their past visits stay in your history. You can add them again later.", "Remove", "remove-member");
+    }
+    if (m.type === "add-member") {
+      const f = ui.newMember;
+      return `<div class="overlay" data-action="close-modal-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="am-t"><div class="sheet__grab"></div>
+        <div class="sheet__head"><h2 id="am-t">Add a family member</h2><button class="icon-btn icon-btn--sm" data-action="close-modal" aria-label="Close">${icon("x")}</button></div>
+        <div class="sheet__body">
+          <label class="field ${f.error ? "field--error" : ""}"><span class="field__label">Full name</span><input class="input" data-input="nm-name" value="${esc(f.name)}" placeholder="e.g. Dana Nurlanova" autocomplete="off">${f.error ? `<span class="field__error">${icon("alert", "i--sm")}${esc(f.error)}</span>` : ""}</label>
+          <label class="field"><span class="field__label">Relation</span><select class="select" data-input="nm-rel">${["Daughter", "Son", "Spouse", "Parent", "Other"].map((r) => `<option ${f.rel === r ? "selected" : ""}>${r}</option>`).join("")}</select></label>
+          <label class="field"><span class="field__label">Year of birth</span><select class="select" data-input="nm-year">${Array.from({ length: 90 }, (_, i) => new Date().getFullYear() - i).map((y) => `<option ${String(f.year) === String(y) ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+        </div>
+        <div class="sheet__foot"><button class="btn btn--primary btn--block" data-action="save-member">Add to family</button></div></div></div>`;
+    }
+    if (m.type === "calendar") {
+      const b = state.booking; const d = doctor(b.doctor);
+      const first = new Date(ui.calMonth.y, ui.calMonth.m, 1);
+      const days = new Date(ui.calMonth.y, ui.calMonth.m + 1, 0).getDate();
+      const lead = (first.getDay() + 6) % 7;
+      const now = new Date(); const minM = now.getFullYear() * 12 + now.getMonth(); const curM = ui.calMonth.y * 12 + ui.calMonth.m;
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push('<span></span>');
+      for (let day = 1; day <= days; day++) {
+        const ds = ymd(new Date(ui.calMonth.y, ui.calMonth.m, day));
+        const past = ds < today(); const sl = past ? null : slotsFor(d, ds); const off = !past && !sl; const full = sl && !sl.some((x) => !x.busy);
+        const dis = past || off || full;
+        cells.push(`<button class="cal-day ${b.date === ds ? "cal-day--sel" : ""} ${ds === today() ? "cal-day--today" : ""} ${off ? "cal-day--off" : ""}" data-action="cal-pick" data-id="${ds}" ${dis ? "disabled" : ""} aria-label="${day} ${MON[ui.calMonth.m]}${off ? ", day off" : full ? ", fully booked" : ""}">${day}</button>`);
+      }
+      return `<div class="overlay" data-action="close-modal-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cal-t"><div class="sheet__grab"></div>
+        <div class="sheet__head"><h2 id="cal-t">${["January","February","March","April","May","June","July","August","September","October","November","December"][ui.calMonth.m]} ${ui.calMonth.y}</h2>
+          <div class="row"><button class="icon-btn icon-btn--sm" data-action="cal-prev" aria-label="Previous month" ${curM <= minM ? "disabled" : ""}>${icon("chevL")}</button><button class="icon-btn icon-btn--sm" data-action="cal-next" aria-label="Next month" ${curM >= minM + 2 ? "disabled" : ""}>${icon("chevR")}</button></div></div>
+        <div class="sheet__body">
+          <div class="cal">${["Mo","Tu","We","Th","Fr","Sa","Su"].map((w) => `<span class="cal-w">${w}</span>`).join("")}${cells.join("")}</div>
+          <p class="caption">${esc(d.name)} works ${d.schedule.days.slice().sort((a, b2) => ((a + 6) % 7) - ((b2 + 6) % 7)).map((x) => DOW[x]).join(", ")}. Grey crossed-out days are off.</p>
+        </div><div class="sheet__foot"></div></div></div>`;
+    }
     if (m.type === "notifications") {
       const items = state.role === "doctor"
         ? [["calendar", "New booking from the app", "Aliya Nurlanova booked GP consultation"], ["clock", "Your next session starts in 30 min", "Check today's list"]]
@@ -839,6 +879,21 @@
     "open-result": (el) => go("result", { id: el.dataset.id }),
     download: () => toast("Result saved to Files"),
     soon: () => toast("Coming in the next version"),
+    "add-member": () => { ui.newMember = { name: "", rel: "Daughter", year: new Date().getFullYear() - 5, error: "" }; ui.modal = { type: "add-member" }; render(); },
+    "save-member": () => {
+      const f = ui.newMember; const name = f.name.trim();
+      if (name.length < 2) { f.error = "Enter the full name."; return render(); }
+      if (state.family.some((x) => x.name.toLowerCase() === name.toLowerCase())) { f.error = "This person is already in your family list."; return render(); }
+      const age = new Date().getFullYear() - Number(f.year);
+      state.family.push({ id: uid(), name, rel: `${f.rel}${f.rel === "Other" ? "" : ", " + age}` });
+      ui.modal = null; toast(`${name} added. Choose them in “Who is it for?”`);
+    },
+    "ask-remove-member": (el) => { ui.modal = { type: "remove-member", id: el.dataset.id }; render(); },
+    "remove-member": () => { const id = ui.modal.id; const f = state.family.find((x) => x.id === id); state.family = state.family.filter((x) => x.id !== id); if (state.booking.forId === id) state.booking.forId = "me"; ui.modal = null; toast(`${f.name} removed`); },
+    "open-calendar": () => { const dd = parseYmd(state.booking.date || today()); ui.calMonth = { y: dd.getFullYear(), m: dd.getMonth() }; ui.modal = { type: "calendar" }; render(); },
+    "cal-prev": () => { const t = ui.calMonth.y * 12 + ui.calMonth.m - 1; ui.calMonth = { y: Math.floor(t / 12), m: t % 12 }; render(); },
+    "cal-next": () => { const t = ui.calMonth.y * 12 + ui.calMonth.m + 1; ui.calMonth = { y: Math.floor(t / 12), m: t % 12 }; render(); },
+    "cal-pick": (el) => { state.booking.date = el.dataset.id; state.booking.time = null; ui.modal = null; render(); },
     "ask-logout": () => { ui.modal = { type: "logout" }; render(); },
     logout: () => { state.isLoggedIn = false; ui.modal = null; ui.loginStep = "phone"; ui.phone = ""; ui.history = []; go("login", {}, false); },
     // doctor
@@ -889,6 +944,7 @@
     if (k === "res-title") ui.apptForm.title = el.value;
     if (k === "res-note") ui.apptForm.note = el.value;
     if (k === "add-price") ui.addSvc.price = el.value;
+    if (k === "nm-name") { ui.newMember.name = el.value; if (ui.newMember.error) { ui.newMember.error = ""; } }
     if (k === "svc-price") { const v = Number(el.value); if (v >= 1000) { doctor(ME_DOCTOR_ID).services[el.dataset.id].price = v; save(); } }
     if (el.name === "phone") ui.phone = el.value;
   });
@@ -920,7 +976,9 @@
       "svc-on": () => { doctor(ME_DOCTOR_ID).services[el.dataset.id].on = el.checked; render(); toast(el.checked ? "Visible to patients" : "Hidden from booking"); },
       "svc-dur": () => { doctor(ME_DOCTOR_ID).services[el.dataset.id].dur = Number(el.value); save(); },
       "svc-price": () => { const v = Number(el.value); if (v < 1000) { el.value = doctor(ME_DOCTOR_ID).services[el.dataset.id].price; toast("The minimum price is 1 000 ₸"); } else toast("Price updated"); },
-      "add-id": () => { ui.addSvc.id = el.value; }
+      "add-id": () => { ui.addSvc.id = el.value; },
+      "nm-rel": () => { ui.newMember.rel = el.value; },
+      "nm-year": () => { ui.newMember.year = el.value; }
     };
     map[k]?.();
   });
