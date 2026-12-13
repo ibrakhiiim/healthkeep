@@ -4,6 +4,7 @@ Clickable implementation of the HealthKeep Figma design: a mobile app for bookin
 
 **Live demo:** https://ibrakhiiim.github.io/healthkeep/  
 **Figma:** https://www.figma.com/design/GaKOkiYlCbVqzk5Za6jonY
+**Presentation:** [docs/HealthKeep-presentation.pdf](docs/HealthKeep-presentation.pdf)  
 **Demo login:** any phone number that starts with 7 (for example `701 234 56 78`), SMS code `1234`.
 
 ## Roles
