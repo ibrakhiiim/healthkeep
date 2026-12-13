@@ -73,7 +73,12 @@
     { id: "paed", name: "Paediatrician consultation", cat: "Consultations", tip: "Bring your child's vaccination record." },
     { id: "us", name: "Abdominal ultrasound", cat: "Diagnostics", tip: "Skip breakfast — this ultrasound is done on an empty stomach." },
     { id: "ecg", name: "ECG", cat: "Diagnostics", tip: "" },
-    { id: "cbc", name: "Complete blood count", cat: "Lab tests", tip: "Come in the morning, 8 hours after your last meal." }
+    { id: "cbc", name: "Complete blood count", cat: "Lab tests", tip: "Come in the morning, 8 hours after your last meal." },
+    { id: "repeat", name: "Repeat consultation", cat: "Consultations", tip: "" },
+    { id: "home", name: "Home visit", cat: "Consultations", tip: "The doctor calls you 30 minutes before arriving." },
+    { id: "online", name: "Online consultation", cat: "Consultations", tip: "You get a video link by SMS 10 minutes before the visit." },
+    { id: "bp", name: "Blood pressure check", cat: "Diagnostics", tip: "" },
+    { id: "cert", name: "Medical certificate", cat: "Documents", tip: "" }
   ];
   const svc = (id) => SERVICES.find((s) => s.id === id);
   const clinic = (id) => CLINICS.find((c) => c.id === id);
@@ -86,7 +91,8 @@
     const week = [1, 2, 3, 4, 5];
     return [
       { id: "d1", name: "Dr. Aigerim Sadykova", spec: "Therapist", years: 12, rating: 4.9, reviews: 214, clinics: ["dostyk", "abay"],
-        services: { gp: { price: 8000, dur: 30, on: true }, ecg: { price: 5000, dur: 15, on: true } },
+        services: { gp: { price: 8000, dur: 30, on: true }, ecg: { price: 5000, dur: 15, on: true }, repeat: { price: 6000, dur: 20, on: true },
+          home: { price: 15000, dur: 60, on: true }, online: { price: 7000, dur: 30, on: true }, bp: { price: 3000, dur: 15, on: true }, cert: { price: 4000, dur: 15, on: true } },
         schedule: { days: week, start: "09:00", end: "18:00", slot: 30, lunch: true } },
       { id: "d2", name: "Dr. Nurlan Seitkali", spec: "Cardiologist", years: 18, rating: 4.8, reviews: 167, clinics: ["dostyk", "samal"],
         services: { cardio: { price: 12000, dur: 30, on: true }, ecg: { price: 5500, dur: 15, on: true } },
@@ -137,7 +143,7 @@
   }
 
   /* ---------- State ---------- */
-  const STORE = "healthkeep-final-v1";
+  const STORE = "healthkeep-final-v2";
   const blankBooking = () => ({ clinic: null, service: null, doctor: null, date: null, time: null, forId: "me", pay: "card", rescheduleId: null });
   function freshState() {
     const doctors = seedDoctors();
@@ -147,7 +153,7 @@
   let state;
   try {
     state = JSON.parse(localStorage.getItem(STORE));
-    if (!state || state.seededOn !== today()) state = Object.assign(freshState(), state ? { theme: state.theme } : {});
+    if (!state || state.seededOn !== today()) state = Object.assign(freshState(), state ? { theme: state.theme, lang: state.lang || "EN" } : {});
   } catch (e) { state = freshState(); }
   if (!Array.isArray(state.family)) state.family = seedFamily();
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage is optional */ } };
@@ -232,7 +238,7 @@
     const items = state.role === "doctor"
       ? [["d-today", "calendar", "Sessions"], ["d-schedule", "clock", "Schedule"], ["d-services", "tag", "Prices"], ["profile", "user", "Profile"]]
       : [["home", "home", "Home"], ["bookings", "calendar", "Bookings"], ["results", "flask", "Results"], ["profile", "user", "Profile"]];
-    const active = { clinics: "home", services: "home", doctors: "home", slot: "home", success: "bookings", result: "results", "d-appt": "d-today" }[ui.route] || ui.route;
+    const active = { clinics: "home", services: "home", doctors: "home", slot: "home", success: "bookings", result: "results", "d-appt": "d-today", "d-patients": "d-today" }[ui.route] || ui.route;
     return `<nav class="tab-bar" aria-label="Main navigation">${items.map(([r, ic, label]) =>
       `<button class="tab-item ${active === r ? "tab-item--active" : ""}" data-action="tab" data-route="${r}" ${active === r ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
   }
@@ -288,6 +294,7 @@
     }
     return `
       <main class="content">
+        <div class="segmented lang-switch" role="group" aria-label="Language">${["EN", "RU", "KZ"].map((l) => `<button type="button" data-action="set-lang" data-id="${l}" aria-pressed="${state.lang === l}">${l}</button>`).join("")}</div>
         <div class="login-hero">
           <span class="logo">${icon("heart")}</span>
           <h1>HealthKeep</h1>
@@ -381,7 +388,7 @@
               const p = minPrice(s.id, b.clinic);
               const durs = doctorsFor(s.id, b.clinic).map((d) => d.services[s.id].dur);
               return `<button class="card ${b.service === s.id ? "card--selected" : ""}" data-action="pick-service" data-id="${s.id}" ${p ? "" : "disabled"}>
-                <span class="card__icon">${icon(cat === "Lab tests" ? "flask" : cat === "Diagnostics" ? "heart" : "stetho", "i--md")}</span>
+                <span class="card__icon">${icon(cat === "Lab tests" ? "flask" : cat === "Diagnostics" ? "heart" : cat === "Documents" ? "file" : "stetho", "i--md")}</span>
                 <span class="card__body"><span class="card__title">${esc(s.name)}</span><span class="card__sub">${p ? `${Math.min(...durs)} min · ${doctorsFor(s.id, b.clinic).length} specialist(s)` : "Not available in this clinic"}</span></span>
                 <span class="card__meta"><span class="card__price">${p ? "from " + money(p) : "—"}</span></span>
               </button>`;
@@ -608,6 +615,7 @@
       <main class="content">
         <div class="chips">${dates.map((ds) => { const dd = parseYmd(ds); const n = state.appointments.filter((a) => a.doctorId === d.id && a.date === ds && a.status !== "cancelled").length;
           return `<button class="chip date-chip ${ui.docDate === ds ? "chip--selected" : ""}" data-action="doc-date" data-id="${ds}"><small>${ds === today() ? "Today" : DOW[dd.getDay()]}</small><b>${dd.getDate()}</b><small>${n ? n + " pts" : "—"}</small></button>`; }).join("")}</div>
+        <div class="section__head"><span class="muted">${weekPatients().length} patients this week</span><button class="link" data-action="all-patients">All patients ›</button></div>
         <div class="stats">
           <div class="stat stat--brand"><b>${list.length}</b><span>Sessions</span></div>
           <div class="stat"><b>${done.length}</b><span>Completed</span></div>
@@ -624,6 +632,30 @@
               </button>
             </div>`).join("")}</div>`
           : `<div class="empty"><span class="card__icon">${icon("calendar")}</span><b>No sessions yet</b><p class="muted">Free slots are open for booking in the app.</p></div>`}
+      </main>
+      ${tabBar()}`;
+  }
+
+  function weekPatients() {
+    const from = today(); const to = ymd(addDays(new Date(), 6));
+    const list = state.appointments.filter((a) => a.doctorId === ME_DOCTOR_ID && a.date >= from && a.date <= to && a.status !== "cancelled").sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const byName = new Map();
+    for (const a of list) { if (!byName.has(a.patient)) byName.set(a.patient, { first: a, count: 0 }); byName.get(a.patient).count++; }
+    return [...byName.values()];
+  }
+
+  function screenDocPatients() {
+    const ps = weekPatients();
+    return `
+      ${header("All patients", `${ps.length} patients this week`, { eyebrow: `${fmtDate(today())} – ${fmtDate(ymd(addDays(new Date(), 6)))}` })}
+      <main class="content">
+        ${ps.length ? `<div class="stack">${ps.map(({ first: a, count }) => `
+          <button class="card" data-action="open-appt" data-id="${a.id}">
+            <span class="avatar avatar--sm">${initials(a.patient)}</span>
+            <span class="card__body"><span class="card__title">${esc(a.patient)}</span><span class="card__sub">${fmtDate(a.date)} · ${a.time} · ${esc(svc(a.serviceId).name)}</span></span>
+            <span class="card__meta">${count > 1 ? `<span class="badge badge--info">${count} visits</span>` : statusBadge(a.status)}</span>
+          </button>`).join("")}</div>`
+          : `<div class="empty"><span class="card__icon">${icon("users")}</span><b>No patients this week</b><p class="muted">Free slots are open for booking in the app.</p></div>`}
       </main>
       ${tabBar()}`;
   }
@@ -697,8 +729,9 @@
     const d = doctor(ME_DOCTOR_ID);
     const ids = Object.keys(d.services);
     return `
-      ${header("Services and prices", "What patients see when they book you", { back: false, right: `<button class="icon-btn" data-action="add-service" aria-label="Add service" ${ids.length === SERVICES.length ? "disabled" : ""}>${icon("plus")}</button>` })}
+      ${header("Services and prices", "What patients see when they book you", { back: false })}
       <main class="content">
+        <p class="muted">Type a new price and it is saved right away. Switch a service off to hide it from booking.</p>
         ${ids.map((id) => { const v = d.services[id]; return `
           <article class="card card--col">
             <div class="row"><span class="card__icon">${icon("stetho", "i--md")}</span><span class="card__body"><span class="card__title">${esc(svc(id).name)}</span><span class="card__sub">${v.on ? "Visible to patients" : "Hidden from booking"}</span></span>
@@ -713,31 +746,12 @@
       ${tabBar()}`;
   }
 
-  function sheetAddService() {
-    const d = doctor(ME_DOCTOR_ID);
-    const left = SERVICES.filter((s) => !d.services[s.id]);
-    const f = ui.addSvc || (ui.addSvc = { id: left[0]?.id, price: "", error: "" });
-    return `
-      <div class="overlay" data-action="close-modal-bg">
-        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-t">
-          <div class="sheet__grab"></div>
-          <div class="sheet__head"><h2 id="add-t">Add a service</h2><button class="icon-btn icon-btn--sm" data-action="close-modal" aria-label="Close">${icon("x")}</button></div>
-          <div class="sheet__body">
-            <label class="field"><span class="field__label">Service</span><select class="select" data-input="add-id">${left.map((s) => `<option value="${s.id}" ${f.id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
-            <label class="field ${f.error ? "field--error" : ""}"><span class="field__label">Price</span><span class="input-suffix"><input class="input" type="number" inputmode="numeric" placeholder="e.g. 9000" data-input="add-price" value="${esc(f.price)}"><span>₸</span></span>
-              ${f.error ? `<span class="field__error">${icon("alert", "i--sm")}${esc(f.error)}</span>` : ""}</label>
-          </div>
-          <div class="sheet__foot"><button class="btn btn--primary btn--block" data-action="save-new-service">Add service</button></div>
-        </div>
-      </div>`;
-  }
 
   /* ---------- Modals ---------- */
   function modalHTML() {
     const m = ui.modal;
     if (!m) return "";
     if (m.type === "summary") return sheetSummary();
-    if (m.type === "add-service") return sheetAddService();
     const confirm = (ic, tone, title, text, okLabel, okAction, okClass = "btn--danger") => `
       <div class="overlay overlay--center" data-action="close-modal-bg">
         <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="m-t">
@@ -810,7 +824,7 @@
   /* ---------- Render ---------- */
   const SCREENS = { login: screenLogin, home: screenHome, clinics: screenClinics, services: screenServices, doctors: screenDoctors, slot: screenSlot,
     success: screenSuccess, bookings: screenBookings, results: screenResults, result: screenResult, profile: screenProfile,
-    "d-today": screenDocToday, "d-appt": screenDocAppt, "d-schedule": screenDocSchedule, "d-services": screenDocServices };
+    "d-today": screenDocToday, "d-patients": screenDocPatients, "d-appt": screenDocAppt, "d-schedule": screenDocSchedule, "d-services": screenDocServices };
 
   const root = document.getElementById("app");
   function render(scrollTop) {
@@ -821,6 +835,8 @@
     document.body.style.setProperty("--app-bg", state.theme === "dark" ? "#0b1220" : "#f8fafc");
     root.innerHTML = (SCREENS[ui.route] || screenHome)() + modalHTML() +
       (ui.toast ? `<div class="toast" role="status">${icon("check", "i--md")}<span>${esc(ui.toast)}</span></div>` : "");
+    if (window.HKi18n) window.HKi18n.translate(root, state.lang);
+    document.documentElement.lang = { EN: "en", RU: "ru", KZ: "kk" }[state.lang] || "en";
     const c = root.querySelector(".content");
     if (c && !scrollTop) c.scrollTop = prevScroll;
     if (focusKey) {
@@ -848,7 +864,7 @@
     "to-login": () => { ui.modal = null; ui.loginStep = "phone"; ui.history = []; go("login", {}, false); },
     resend: () => { ui.codeError = ""; toast("A new code was sent. Demo code: 1234"); },
     notifications: () => { ui.modal = { type: "notifications" }; render(); },
-    "close-modal": () => { ui.modal = null; ui.addSvc = null; render(); },
+    "close-modal": () => { ui.modal = null; render(); },
     "close-modal-bg": (el, e) => { if (e.target === el) actions["close-modal"](); },
     "start-booking": () => startBooking(),
     "pick-clinic": (el) => { if (ui.route === "home") return startBooking({ clinic: el.dataset.id }); const b = state.booking; b.clinic = el.dataset.id; b.doctor = b.time = b.date = null;
@@ -899,6 +915,8 @@
     // doctor
     "doc-date": (el) => { ui.docDate = el.dataset.id; render(); },
     "open-appt": (el) => go("d-appt", { id: el.dataset.id }),
+    "all-patients": () => go("d-patients"),
+    "set-lang": (el) => { state.lang = el.dataset.id; render(); },
     "save-appt": () => {
       const f = ui.apptForm; const a = state.appointments.find((x) => x.id === f.id);
       const hasResult = state.results.some((r) => r.apptId === a.id);
@@ -914,13 +932,6 @@
     "toggle-day": (el) => { const s = ui.sched; const i = Number(el.dataset.id); s.days = s.days.includes(i) ? s.days.filter((x) => x !== i) : [...s.days, i]; ui.dirty = true; render(); },
     "slot-len": (el) => { ui.sched.slot = Number(el.dataset.id); ui.dirty = true; render(); },
     "save-schedule": () => { doctor(ME_DOCTOR_ID).schedule = JSON.parse(JSON.stringify(ui.sched)); ui.dirty = false; toast("Schedule saved. Patients see the new slots."); },
-    "add-service": () => { ui.modal = { type: "add-service" }; ui.addSvc = null; render(); },
-    "save-new-service": () => {
-      const f = ui.addSvc; const p = Number(f.price);
-      if (!p || p < 1000) { f.error = "Enter a price of at least 1 000 ₸."; return render(); }
-      doctor(ME_DOCTOR_ID).services[f.id] = { price: p, dur: 30, on: true };
-      ui.modal = null; ui.addSvc = null; toast(`${svc(f.id).name} added`);
-    }
   };
 
   root.addEventListener("click", (e) => {
@@ -943,7 +954,6 @@
     if (k === "search") { ui.search = el.value; render(); }
     if (k === "res-title") ui.apptForm.title = el.value;
     if (k === "res-note") ui.apptForm.note = el.value;
-    if (k === "add-price") ui.addSvc.price = el.value;
     if (k === "nm-name") { ui.newMember.name = el.value; if (ui.newMember.error) { ui.newMember.error = ""; } }
     if (k === "svc-price") { const v = Number(el.value); if (v >= 1000) { doctor(ME_DOCTOR_ID).services[el.dataset.id].price = v; save(); } }
     if (el.name === "phone") ui.phone = el.value;
@@ -964,7 +974,7 @@
     const map = {
       theme: () => { state.theme = el.checked ? "dark" : "light"; render(); },
       notify: () => { state.notify = el.checked; save(); },
-      lang: () => { state.lang = el.value; toast(el.value === "EN" ? "Language: English" : `Language: ${el.value} — translation comes in the next version`); },
+      lang: () => { state.lang = el.value; render(); },
       forId: () => { state.booking.forId = el.value; save(); },
       pay: () => { state.booking.pay = el.value; render(); },
       "appt-status": () => { ui.apptForm.status = el.value; ui.apptForm.error = ""; render(); },
@@ -976,7 +986,6 @@
       "svc-on": () => { doctor(ME_DOCTOR_ID).services[el.dataset.id].on = el.checked; render(); toast(el.checked ? "Visible to patients" : "Hidden from booking"); },
       "svc-dur": () => { doctor(ME_DOCTOR_ID).services[el.dataset.id].dur = Number(el.value); save(); },
       "svc-price": () => { const v = Number(el.value); if (v < 1000) { el.value = doctor(ME_DOCTOR_ID).services[el.dataset.id].price; toast("The minimum price is 1 000 ₸"); } else toast("Price updated"); },
-      "add-id": () => { ui.addSvc.id = el.value; },
       "nm-rel": () => { ui.newMember.rel = el.value; },
       "nm-year": () => { ui.newMember.year = el.value; }
     };
