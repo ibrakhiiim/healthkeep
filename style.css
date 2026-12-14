@@ -104,18 +104,19 @@ svg.i--md { width: 20px; height: 20px; }
   gap: 64px;
   padding: 24px;
 }
-.stage__info { max-width: 320px; color: #134e4a; }
+.stage__info { max-width: 300px; color: #134e4a; }
 .stage__info h1 { margin: 8px 0 12px; font-size: 40px; line-height: 48px; font-weight: 700; color: #0f172a; }
 .stage__info p { font-size: 15px; line-height: 22px; }
 .stage__eyebrow { color: #0f766e; font-weight: 600; font-size: 13px !important; text-transform: uppercase; letter-spacing: .06em; }
 .stage__hint { margin-top: 16px !important; padding: 12px 16px; border-radius: 12px; background: #ccfbf1; }
 
+.phone { flex: none; width: calc(390px * var(--phone-scale, 1)); height: calc(844px * var(--phone-scale, 1)); }
+.phone > .app { transform: scale(var(--phone-scale, 1)); transform-origin: top left; }
 .app {
   position: relative;
   display: flex;
   width: 390px;
   height: 844px;
-  max-height: calc(100dvh - 48px);
   flex-direction: column;
   overflow: hidden;
   border-radius: 40px;
@@ -132,6 +133,8 @@ svg.i--md { width: 20px; height: 20px; }
 @media (max-width: 480px) {
   body { background: var(--app-bg, #f8fafc); }
   .stage { padding: 0; display: block; }
+  .phone { width: auto; height: auto; }
+  .phone > .app { transform: none; }
   .app {
     width: 100%;
     height: 100vh;

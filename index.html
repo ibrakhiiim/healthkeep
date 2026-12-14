@@ -14,13 +14,19 @@
   <body>
     <div class="stage">
       <aside class="stage__info" aria-hidden="true">
-        <p class="stage__eyebrow">UI/UX Design · Final project</p>
         <h1>HealthKeep</h1>
-        <p>Clinic appointment app for a private clinic network in Almaty. Two roles: Patient books a visit, Doctor manages schedule, prices, sessions and test results.</p>
         <p class="stage__hint">Demo login: any number that starts with 7 (e.g. 701 234 56 78), SMS code <b>1234</b>.</p>
       </aside>
-      <div class="app" id="app" data-theme="light"></div>
+      <div class="phone"><div class="app" id="app" data-theme="light"></div></div>
     </div>
+    <script>
+      // Desktop: shrink the whole phone to fit the window height, keeping the 390 × 844 screen
+      (function fit() {
+        const s = innerWidth > 480 ? Math.min(1, (innerHeight - 64) / 864) : 1;
+        document.documentElement.style.setProperty("--phone-scale", s.toFixed(3));
+        if (!fit.on) { fit.on = true; addEventListener("resize", fit); }
+      })();
+    </script>
     <script src="i18n.js"></script>
     <script src="app.js"></script>
   </body>
