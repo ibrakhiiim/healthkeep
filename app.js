@@ -148,7 +148,7 @@
   function freshState() {
     const doctors = seedDoctors();
     return { isLoggedIn: false, role: "patient", theme: "light", lang: "EN", notify: true,
-      doctors, appointments: seedAppointments(doctors), results: seedResults(), booking: blankBooking(), family: seedFamily(), seededOn: today() };
+      doctors, appointments: seedAppointments(doctors), results: seedResults(), booking: blankBooking(), family: seedFamily(), reviews: [], seen: {}, seededOn: today() };
   }
   let state;
   try {
@@ -156,6 +156,8 @@
     if (!state || state.seededOn !== today()) state = Object.assign(freshState(), state ? { theme: state.theme, lang: state.lang || "EN" } : {});
   } catch (e) { state = freshState(); }
   if (!Array.isArray(state.family)) state.family = seedFamily();
+  if (!Array.isArray(state.reviews)) state.reviews = [];
+  if (!state.seen) state.seen = {};
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage is optional */ } };
 
   // UI-only state (not persisted)
@@ -257,6 +259,35 @@
       <span class="card__meta">${c.km} km</span>
     </button>`;
 
+  /* ---------- Reviews (demo: the 10 latest are shown) ---------- */
+  const REVIEW_POOL = [
+    ["Madina K.", 5, "Very attentive doctor. She explained every result and what to do next."],
+    ["Yerlan S.", 5, "Booked in the evening for the next morning. No queue, everything on time."],
+    ["Asel T.", 4, "Good consultation. Had to wait about 10 minutes, but the doctor was great."],
+    ["Daniyar B.", 5, "Clear, calm and friendly. I finally understood my blood test."],
+    ["Gulnara A.", 5, "I booked for my mother from my phone. The doctor called us back with advice."],
+    ["Timur Zh.", 4, "Quick visit between classes. The price was the same as in the app."],
+    ["Saule M.", 5, "Professional and kind. The reminder the day before really helped."],
+    ["Arman N.", 5, "The doctor sent the result to the app the same day. No second trip."],
+    ["Kamila R.", 4, "Everything was fine. I would like more evening slots."],
+    ["Nurlan O.", 5, "Best clinic experience in Almaty so far. Will book again."],
+    ["Aigerim S.", 5, "She listened carefully and did not rush. Highly recommend."],
+    ["Bekzat Y.", 4, "Good doctor, clean clinic. Parking near Dostyk is hard."]
+  ];
+  function reviewsFor(d) {
+    const off = Number(d.id.replace(/\D/g, "")) || 0;
+    const demo = Array.from({ length: 10 }, (_, i) => { const [author, stars, text] = REVIEW_POOL[(i + off * 3) % REVIEW_POOL.length];
+      return { author, stars, text, date: ymd(addDays(new Date(), -(i * 3 + 2 + off))) }; });
+    return state.reviews.filter((r) => r.doctorId === d.id).concat(demo).slice(0, 10);
+  }
+  function ratingOf(d) {
+    const own = state.reviews.filter((r) => r.doctorId === d.id);
+    const count = d.reviews + own.length;
+    const avg = (d.rating * d.reviews + own.reduce((t, r) => t + r.stars, 0)) / count;
+    return { avg: avg.toFixed(1), count };
+  }
+  const stars = (n) => `<span class="stars" aria-label="${n} stars">${[1, 2, 3, 4, 5].map((i) => `<span class="${i <= n ? "on" : ""}">${icon("star", "i--sm")}</span>`).join("")}</span>`;
+
   function doctorCard(d, serviceId, opts = {}) {
     const nf = nearestFree(d);
     const price = serviceId ? d.services[serviceId]?.price : null;
@@ -266,7 +297,7 @@
         <span class="card__body">
           <span class="card__title">${esc(d.name)}</span>
           <span class="card__sub">${esc(d.spec)} · ${d.years} years</span>
-          <span class="row"><span class="rating">${icon("star", "i--sm")}${d.rating}</span><span class="caption">${d.reviews} reviews</span></span>
+          <span class="row"><span class="rating">${icon("star", "i--sm")}${ratingOf(d).avg}</span><span class="caption">${ratingOf(d).count} reviews</span></span>
         </span>
         <span class="card__meta">
           ${price ? `<span class="card__price">${money(price)}</span>` : ""}
@@ -336,7 +367,7 @@
           <p class="header__eyebrow">${state.isLoggedIn ? "Hello, Aliya" : "Hello, guest"}</p>
           <h1 class="header__title">${hello}</h1>
         </div>
-        <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon("bell")}${state.isLoggedIn ? '<span class="icon-btn__dot"></span>' : ""}</button>
+        <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon("bell")}${state.isLoggedIn && !state.seen.patient ? '<span class="icon-btn__dot"></span>' : ""}</button>
       </header>
       <main class="content">
         <label class="search">${icon("search", "i--md")}<input type="search" data-input="search" placeholder="Search doctor, service or clinic" value="${esc(ui.search)}" aria-label="Search doctor, service or clinic"></label>
@@ -428,6 +459,7 @@
           <span class="card__body"><span class="card__title">${esc(d.name)}</span><span class="card__sub">${esc(svc(b.service).name)} · ${d.services[b.service].dur} min</span></span>
           <span class="card__meta"><span class="card__price">${money(price)}</span></span>
         </div>
+        <button class="link reviews-link" data-action="open-reviews" data-id="${d.id}">${icon("star", "i--sm")}<span>${ratingOf(d).avg} · ${ratingOf(d).count} reviews</span><span>See reviews ›</span></button>
         <section class="section">
           <div class="section__head"><h2 class="section__title">Select date</h2><button class="link" data-action="open-calendar">${MON[parseYmd(b.date).getMonth()]} ${parseYmd(b.date).getFullYear()} ›</button></div>
           <div class="chips">${dates.map((ds) => {
@@ -520,6 +552,7 @@
         <div class="row caption">${icon("clock", "i--sm")}<span>${fmtDate(a.date)} · ${a.time}</span><span class="grow"></span><b class="card__price">${money(a.price)}</b></div>
         ${actions && a.status === "upcoming" ? `<div class="row"><button class="btn btn--secondary btn--sm grow" data-action="reschedule" data-id="${a.id}">Reschedule</button><button class="btn btn--danger-outline btn--sm grow" data-action="ask-cancel" data-id="${a.id}">Cancel</button></div>` : ""}
         ${a.status === "completed" && state.results.some((r) => r.apptId === a.id) ? `<button class="btn btn--secondary btn--sm" data-action="open-result" data-id="${state.results.find((r) => r.apptId === a.id).id}">${icon("file", "i--sm")}View result</button>` : ""}
+        ${a.status === "completed" && a.mine ? (a.reviewed ? `<div class="row caption"><span>Your rating</span>${stars(a.reviewed)}</div>` : `<button class="btn btn--secondary btn--sm" data-action="rate-visit" data-id="${a.id}">${icon("star", "i--sm")}Rate this visit</button>`) : ""}
         ${a.status === "completed" ? `<button class="btn btn--ghost btn--sm" data-action="rebook" data-id="${a.id}">Book a follow-up</button>` : ""}
       </article>`;
   }
@@ -589,6 +622,7 @@
             <label class="list-row">${icon("bell", "i--md")}<span class="grow"><b>Visit reminders</b><span class="caption">1 day and 2 hours before</span></span><span class="switch"><input type="checkbox" data-input="notify" ${state.notify ? "checked" : ""} aria-label="Visit reminders"><span></span></span></label>
             <div class="list-row">${icon("globe", "i--md")}<span class="grow"><b>Language</b></span>
               <select class="select" style="width:120px;min-height:40px" data-input="lang" aria-label="Language">${["EN", "RU", "KZ"].map((l) => `<option ${state.lang === l ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+            ${isDoc ? `<button class="list-row" data-action="open-reviews" data-id="${d.id}">${icon("star", "i--md")}<span class="grow"><b>My reviews</b><span class="caption">${ratingOf(d).avg} · ${ratingOf(d).count} reviews</span></span>${icon("chevR", "i--md card__chev")}</button>` : ""}
             ${!isDoc && state.isLoggedIn ? `<button class="list-row" data-action="soon">${icon("card", "i--md")}<span class="grow"><b>Payment cards</b><span class="caption">Visa •••• 4417</span></span>${icon("chevR", "i--md card__chev")}</button>` : ""}
           </div>
         </section>
@@ -610,7 +644,7 @@
     return `
       <header class="header">
         <div class="header__titles"><p class="header__eyebrow">${esc(d.name)}</p><h1 class="header__title">${ui.docDate === today() ? "Today's sessions" : fmtDate(ui.docDate)}</h1></div>
-        <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon("bell")}<span class="icon-btn__dot"></span></button>
+        <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon("bell")}${!state.seen.doctor ? '<span class="icon-btn__dot"></span>' : ""}</button>
       </header>
       <main class="content">
         <div class="chips">${dates.map((ds) => { const dd = parseYmd(ds); const n = state.appointments.filter((a) => a.doctorId === d.id && a.date === ds && a.status !== "cancelled").length;
@@ -811,12 +845,39 @@
         </div><div class="sheet__foot"></div></div></div>`;
     }
     if (m.type === "notifications") {
-      const items = state.role === "doctor"
-        ? [["calendar", "New booking from the app", "Aliya Nurlanova booked GP consultation"], ["clock", "Your next session starts in 30 min", "Check today's list"]]
-        : [["clock", "Reminder", "Your visit is tomorrow. Tap Bookings to see details."], ["flask", "Your blood test is ready", "Open Results to see the values"]];
+      const lastReview = state.reviews.filter((r) => r.doctorId === ME_DOCTOR_ID)[0];
+      const items = !state.isLoggedIn ? []
+        : state.role === "doctor"
+        ? [lastReview ? ["star", `New review · ${lastReview.stars} stars`, lastReview.author, "reviews"] : null,
+           ["calendar", "New booking from the app", "Aliya Nurlanova booked GP consultation", "d-today"],
+           ["clock", "Your next session starts in 30 min", "Check today's list", "d-today"]].filter(Boolean)
+        : [["clock", "Reminder", "Your visit is tomorrow. Tap Bookings to see details.", "bookings"],
+           ["flask", "Your blood test is ready", "Open Results to see the values", "results"]];
       return `<div class="overlay" data-action="close-modal-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="n-t"><div class="sheet__grab"></div>
         <div class="sheet__head"><h2 id="n-t">Notifications</h2><button class="icon-btn icon-btn--sm" data-action="close-modal" aria-label="Close">${icon("x")}</button></div>
-        <div class="sheet__body"><div class="list">${items.map(([ic, t, s]) => `<div class="list-row"><span class="card__icon">${icon(ic, "i--md")}</span><span class="grow"><b>${t}</b><span class="caption">${s}</span></span></div>`).join("")}</div></div><div class="sheet__foot"></div></div></div>`;
+        <div class="sheet__body">${items.length ? `<div class="list">${items.map(([ic, t, sub, go]) => `<button class="list-row" data-action="notif-go" data-route="${go}">${'<span class="card__icon">' + icon(ic, "i--md") + "</span>"}<span class="grow"><b>${t}</b><span class="caption">${esc(sub)}</span></span>${icon("chevR", "i--md card__chev")}</button>`).join("")}</div>`
+          : `<div class="empty"><span class="card__icon">${icon("bell")}</span><b>No notifications</b><p class="muted">Sign in to get visit reminders and results.</p></div>`}</div><div class="sheet__foot"></div></div></div>`;
+    }
+    if (m.type === "reviews") {
+      const d = doctor(m.id); const r = ratingOf(d); const list = reviewsFor(d);
+      return `<div class="overlay" data-action="close-modal-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rv-t"><div class="sheet__grab"></div>
+        <div class="sheet__head"><h2 id="rv-t">Reviews</h2><button class="icon-btn icon-btn--sm" data-action="close-modal" aria-label="Close">${icon("x")}</button></div>
+        <div class="sheet__body">
+          <div class="card"><span class="avatar avatar--sm">${initials(d.name)}</span><span class="card__body"><span class="card__title">${esc(d.name)}</span><span class="card__sub">${esc(d.spec)}</span></span><span class="card__meta"><span class="rating-big">${r.avg}</span>${stars(Math.round(r.avg))}</span></div>
+          <div class="stack">${list.map((x) => `<article class="review"><div class="row" style="justify-content:space-between"><b>${esc(x.author)}</b><span class="caption">${fmtDate(x.date)}</span></div>${stars(x.stars)}${x.text ? `<p>${esc(x.text)}</p>` : ""}</article>`).join("")}</div>
+          <p class="caption" style="text-align:center">Showing ${list.length} of ${r.count} reviews · demo</p>
+        </div><div class="sheet__foot"></div></div></div>`;
+    }
+    if (m.type === "rate") {
+      const a = state.appointments.find((x) => x.id === m.id); const d = doctor(a.doctorId);
+      return `<div class="overlay" data-action="close-modal-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rt-t"><div class="sheet__grab"></div>
+        <div class="sheet__head"><h2 id="rt-t">How was your visit?</h2><button class="icon-btn icon-btn--sm" data-action="close-modal" aria-label="Close">${icon("x")}</button></div>
+        <div class="sheet__body">
+          <p class="muted">${esc(d.name)} · ${esc(svc(a.serviceId).name)} · ${fmtDate(a.date)}</p>
+          <div class="star-pick" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button class="${n <= m.stars ? "on" : ""}" data-action="rate-star" data-id="${n}" aria-label="${n} stars" aria-pressed="${n === m.stars}">${icon("star")}</button>`).join("")}</div>
+          <label class="field"><span class="field__label">Your comment (optional)</span><textarea class="input textarea" data-input="rv-text" rows="3" placeholder="e.g. The doctor explained everything clearly.">${esc(m.text || "")}</textarea></label>
+        </div>
+        <div class="sheet__foot"><button class="btn btn--primary btn--block" data-action="save-review" ${m.stars ? "" : "disabled"}>Publish review</button></div></div></div>`;
     }
     return "";
   }
@@ -863,7 +924,16 @@
     guest: () => { state.isLoggedIn = false; state.role = "patient"; ui.history = []; go("home", {}, false); },
     "to-login": () => { ui.modal = null; ui.loginStep = "phone"; ui.history = []; go("login", {}, false); },
     resend: () => { ui.codeError = ""; toast("A new code was sent. Demo code: 1234"); },
-    notifications: () => { ui.modal = { type: "notifications" }; render(); },
+    notifications: () => { ui.modal = { type: "notifications" }; if (state.isLoggedIn) state.seen[state.role === "doctor" ? "doctor" : "patient"] = true; save(); render(); },
+    "notif-go": (el) => { const r = el.dataset.route; ui.modal = null; if (r === "reviews") { ui.modal = { type: "reviews", id: ME_DOCTOR_ID }; render(); } else tab(r); },
+    "open-reviews": (el) => { ui.modal = { type: "reviews", id: el.dataset.id }; render(); },
+    "rate-visit": (el) => { ui.modal = { type: "rate", id: el.dataset.id, stars: 0, text: "" }; render(); },
+    "rate-star": (el) => { ui.modal.stars = Number(el.dataset.id); render(); },
+    "save-review": () => {
+      const m = ui.modal; const a = state.appointments.find((x) => x.id === m.id);
+      state.reviews.unshift({ id: uid(), doctorId: a.doctorId, apptId: a.id, author: a.forId === "son" ? "Aliya N. (for Alikhan)" : "Aliya N.", stars: m.stars, text: (m.text || "").trim(), date: today() });
+      a.reviewed = m.stars; state.seen.doctor = false; ui.modal = null; save(); render(); toast("Thanks! Your review is published.");
+    },
     "close-modal": () => { ui.modal = null; render(); },
     "close-modal-bg": (el, e) => { if (e.target === el) actions["close-modal"](); },
     "start-booking": () => startBooking(),
@@ -954,6 +1024,7 @@
     if (k === "search") { ui.search = el.value; render(); }
     if (k === "res-title") ui.apptForm.title = el.value;
     if (k === "res-note") ui.apptForm.note = el.value;
+    if (k === "rv-text" && ui.modal) ui.modal.text = el.value;
     if (k === "nm-name") { ui.newMember.name = el.value; if (ui.newMember.error) { ui.newMember.error = ""; } }
     if (k === "svc-price") { const v = Number(el.value); if (v >= 1000) { doctor(ME_DOCTOR_ID).services[el.dataset.id].price = v; save(); } }
     if (el.name === "phone") ui.phone = el.value;
